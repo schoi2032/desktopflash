@@ -1,0 +1,39 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+		000000000000000000000001 = { isa = PBXProject; buildConfigurationList = 00000000000000000000000A; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = 000000000000000000000002; productRefGroup = 000000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (000000000000000000000006,); };
+		000000000000000000000002 = { isa = PBXGroup; children = (000000000000000000000003, 000000000000000000000004, 000000000000000000000005,); sourceTree = "<group>"; };
+		000000000000000000000003 = { isa = PBXGroup; children = (000000000000000000000014, 000000000000000000000015, 000000000000000000000016, 000000000000000000000017, 000000000000000000000018,); path = Sources/DesktopFlash; sourceTree = "<group>"; };
+		000000000000000000000004 = { isa = PBXGroup; children = (000000000000000000000010, 000000000000000000000011, 000000000000000000000012,); path = Resources; sourceTree = "<group>"; };
+		000000000000000000000005 = { isa = PBXGroup; children = (000000000000000000000007,); name = Products; sourceTree = "<group>"; };
+		000000000000000000000006 = { isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000000B; buildPhases = (000000000000000000000008, 000000000000000000000009, 000000000000000000000013,); buildRules = (); dependencies = (); name = DesktopFlash; productName = DesktopFlash; productReference = 000000000000000000000007; productType = "com.apple.product-type.application"; };
+		000000000000000000000007 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DesktopFlash.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000008 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000028, 000000000000000000000029, 00000000000000000000002A, 00000000000000000000002B, 00000000000000000000002C,); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000009 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		00000000000000000000000A = { isa = XCConfigurationList; buildConfigurations = (00000000000000000000000C, 00000000000000000000000D,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		00000000000000000000000B = { isa = XCConfigurationList; buildConfigurations = (00000000000000000000000E, 00000000000000000000000F,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		00000000000000000000000C = { isa = XCBuildConfiguration; name = Debug; buildSettings = { MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
+		00000000000000000000000D = { isa = XCBuildConfiguration; name = Release; buildSettings = { MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; }; };
+		00000000000000000000000E = { isa = XCBuildConfiguration; name = Debug; buildSettings = { CODE_SIGN_ENTITLEMENTS = Resources/DesktopFlash.entitlements; CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Manual; ENABLE_APP_SANDBOX = YES; ENABLE_USER_SELECTED_FILES = readwrite; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Resources/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = com.schoi2032.desktopflash; PRODUCT_NAME = DesktopFlash; }; };
+		00000000000000000000000F = { isa = XCBuildConfiguration; name = Release; buildSettings = { CODE_SIGN_ENTITLEMENTS = Resources/DesktopFlash.entitlements; CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Manual; ENABLE_APP_SANDBOX = YES; ENABLE_USER_SELECTED_FILES = readwrite; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Resources/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = com.schoi2032.desktopflash; PRODUCT_NAME = DesktopFlash; }; };
+		000000000000000000000010 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		000000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DesktopFlash.entitlements; sourceTree = "<group>"; };
+		000000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = image.icns; path = DesktopFlash.icns; sourceTree = "<group>"; };
+		000000000000000000000013 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000003C,); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000014 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopFlashApp.swift; sourceTree = "<group>"; };
+		000000000000000000000028 = { isa = PBXBuildFile; fileRef = 000000000000000000000014; };
+		000000000000000000000015 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journal.swift; sourceTree = "<group>"; };
+		000000000000000000000029 = { isa = PBXBuildFile; fileRef = 000000000000000000000015; };
+		000000000000000000000016 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacGuide.swift; sourceTree = "<group>"; };
+		00000000000000000000002A = { isa = PBXBuildFile; fileRef = 000000000000000000000016; };
+		000000000000000000000017 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Organizer.swift; sourceTree = "<group>"; };
+		00000000000000000000002B = { isa = PBXBuildFile; fileRef = 000000000000000000000017; };
+		000000000000000000000018 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studios.swift; sourceTree = "<group>"; };
+		00000000000000000000002C = { isa = PBXBuildFile; fileRef = 000000000000000000000018; };
+		00000000000000000000003C = { isa = PBXBuildFile; fileRef = 000000000000000000000012; };
+	};
+	rootObject = 000000000000000000000001;
+}

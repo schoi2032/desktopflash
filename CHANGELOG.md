@@ -1,0 +1,8 @@
+# Release notes
+
+## 0.1.0
+
+- First release of DesktopFlash for macOS 14 and later.
+- Guided setup, folder scanning, category filters, six organization styles, and an approval screen for planned changes.
+- Folder icon themes, emoji and image imports, workspace templates, and a Finder guide.
+- Local recovery manifests, session history, and undo with checks for conflicts and externally changed files.

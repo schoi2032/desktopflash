@@ -1,0 +1,46 @@
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests
+        run: Scripts/test.sh
+      - name: Build Xcode project
+        run: xcodebuild -project DesktopFlash.xcodeproj -scheme DesktopFlash -configuration Debug CODE_SIGNING_ALLOWED=NO build
+      - name: Build universal app
+        run: UNIVERSAL=1 Scripts/build-app.sh
+      - name: Check architectures
+        run: lipo -verify_arch arm64 x86_64 dist/DesktopFlash.app/Contents/MacOS/DesktopFlash
+      - name: Archive app
+        run: ditto -c -k --sequesterRsrc --keepParent dist/DesktopFlash.app DesktopFlash-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesktopFlash-macOS
+          path: DesktopFlash-macOS.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DesktopFlash-macOS
+      - name: Publish tagged build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release create "$RELEASE_TAG" DesktopFlash-macOS.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

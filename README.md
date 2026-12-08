@@ -29,8 +29,8 @@ Run `Scripts/test.sh` for the temporary-folder recovery tests. `UNIVERSAL=1 Scri
 
 ## Use DesktopFlash
 
-- **Organize** scans the immediate contents of folders you select. Use the category filters and file checkboxes to build a cleanup plan. Existing ordinary folders and hidden items are left in place. Application and document packages move as single items.
-- **Customize** applies built-in colors, emoji, or an imported image to selected folders. You can reset a folder to its default icon or restore a previous icon from History.
+- **Organize** scans the immediate contents of folders you select. Use the category filters and checkboxes to build a cleanup plan. Turn on **Include existing folders** to suggest groups based on folder names. Click a folder’s destination to choose your own group. Each folder moves with its contents as a unit. Hidden top-level items stay in place.
+- **Customize** lets you choose a folder color and symbol independently. You can also use an emoji or import an image. You can reset a folder to its default icon or restore a previous icon from History.
 - **My Mac** explains common Finder locations and includes shortcuts and links that open Finder.
 - **Workspace** previews a new folder tree with optional folder icons. Save your folder names as a reusable custom template.
 - **History** records each approved session and shows which changes can be restored. Undo refuses to replace occupied paths and only removes empty folders created by DesktopFlash.

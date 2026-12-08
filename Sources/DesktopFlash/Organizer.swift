@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 enum Category: String, CaseIterable, Codable, Identifiable {
     case screenshots = "Screenshots", images = "Images", video = "Videos", pdf = "PDFs"
     case documents = "Documents", archives = "Archives", apps = "Applications"
-    case audio = "Audio", code = "Code", other = "Miscellaneous"
+    case audio = "Audio", code = "Code", other = "Miscellaneous", folders = "Folders"
 
     var id: String { rawValue }
     var symbol: String {
@@ -20,6 +20,7 @@ enum Category: String, CaseIterable, Codable, Identifiable {
         case .audio: "waveform"
         case .code: "chevron.left.forwardslash.chevron.right"
         case .other: "tray"
+        case .folders: "folder"
         }
     }
 
@@ -52,11 +53,40 @@ enum Style: String, CaseIterable, Identifiable {
         case .professional: ["Work", "Meetings", "Documents", "Projects"]
         case .creative: ["Design", "Photography", "Video", "Assets"]
         case .developer: ["Projects", "Code", "Documentation", "Resources"]
-        case .custom: Category.allCases.map(\.rawValue)
+        case .custom: Category.allCases.filter { $0 != .folders }.map(\.rawValue)
         }
     }
 
-    func folder(for file: DesktopItem) -> String {
+    func destination(for item: DesktopItem, categoryNames: [Category: String], folderNames: [URL: String]) -> String? {
+        if item.category == .folders {
+            return folderNames[item.url] ?? suggestedGroup(for: item.url.lastPathComponent)
+        }
+        return categoryNames[item.category] ?? folder(for: item)
+    }
+
+    private func suggestedGroup(for name: String) -> String? {
+        let groups = [
+            ("School", ["class", "classes", "course", "courses", "lecture", "lectures", "homework", "term", "semester", "assignment", "assignments", "school"]),
+            ("Work", ["client", "clients", "meeting", "meetings", "invoice", "invoices", "work", "office"]),
+            ("Projects", ["project", "projects", "repo", "repos", "prototype", "prototypes", "coding", "code"]),
+            ("Photography", ["photo", "photos", "photography", "camera", "shoot", "shoots"]),
+            ("Video", ["video", "videos", "footage", "film", "films"]),
+            ("Design", ["design", "designs", "illustration", "artwork", "sketches"]),
+            ("Archives", ["archive", "archives", "backup", "backups", "archived"])
+        ]
+        let labels = Set(groups.map { $0.0.lowercased() } + Self.allCases.flatMap(\.folders).map { $0.lowercased() })
+        guard !labels.contains(name.lowercased()) else { return nil }
+        let words = Set(name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        let matches = groups.filter { !words.isDisjoint(with: $0.1) }
+        guard matches.count == 1, let group = matches.first?.0 else { return nil }
+        switch (self, group) {
+        case (.student, "School"): return "Classes"
+        case (.minimal, "Photography"), (.minimal, "Video"): return "Media"
+        default: return group
+        }
+    }
+
+    private func folder(for file: DesktopItem) -> String {
         let name = file.url.deletingPathExtension().lastPathComponent.lowercased()
         return switch self {
         case .minimal:
@@ -65,7 +95,7 @@ enum Style: String, CaseIterable, Identifiable {
             case .code: "Projects"
             case .apps, .archives: "Archives"
             case .documents, .pdf: "Documents"
-            case .other: "Miscellaneous"
+            case .other, .folders: "Miscellaneous"
             }
         case .student:
             if name.contains("assignment") || name.contains("homework") { "Assignments" }
@@ -146,9 +176,15 @@ struct Fingerprint: Codable, Equatable, Sendable {
 }
 
 enum Organizer {
-    static func scan(_ roots: [URL]) throws -> [DesktopItem] {
-        let packageExtensions: Set<String> = ["app", "bundle", "framework", "plugin", "pages", "numbers", "key",
-                                               "photoslibrary", "fcpbundle", "band", "logicx", "rtfd", "playground"]
+    private static let packageExtensions: Set<String> = ["app", "bundle", "framework", "plugin", "pages", "numbers", "key",
+                                                         "photoslibrary", "fcpbundle", "band", "logicx", "rtfd", "playground"]
+
+    private static func isPackage(_ url: URL) -> Bool {
+        packageExtensions.contains(url.pathExtension.lowercased()) ||
+            (try? url.resourceValues(forKeys: [.isPackageKey]).isPackage) == true
+    }
+
+    static func scan(_ roots: [URL], includeFolders: Bool = false) throws -> [DesktopItem] {
         var items: [DesktopItem] = []
         for root in Set(roots) {
             guard isRealDirectory(root), canonicalDirectory(root)?.path == root.path else {
@@ -160,8 +196,11 @@ enum Organizer {
                 let isDirectory = fingerprint.mode == S_IFDIR
                 guard isDirectory || fingerprint.mode == S_IFREG else { continue }
                 let ext = url.pathExtension
-                if isDirectory && !packageExtensions.contains(ext.lowercased()) {
-                    guard (try? url.resourceValues(forKeys: [.isPackageKey]).isPackage) == true else { continue }
+                if isDirectory && !isPackage(url) {
+                    if includeFolders {
+                        items.append(DesktopItem(url: url, root: root, category: .folders, fingerprint: fingerprint, packageSignature: nil))
+                    }
+                    continue
                 }
                 let type = UTType(filenameExtension: ext) ?? (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)
                 let category = Category.classify(url, type: type)
@@ -182,7 +221,7 @@ enum Organizer {
         guard let descendants = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, errorHandler: { _, error in
             failure = error
             return false
-        }) else { throw FlashError("The package could not be opened.") }
+        }) else { throw FlashError("The folder contents could not be checked.") }
         let urls = descendants.compactMap { $0 as? URL }.sorted { $0.path < $1.path }
         if let failure { throw failure }
         var hasher = SHA256()
@@ -199,31 +238,58 @@ enum Organizer {
         !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains(":") && !name.contains("\0")
     }
 
-    static func destinations(items: [DesktopItem], style: Style, names: [Category: String], filenames: [URL: String] = [:]) throws -> [Change] {
+    static func destinations(
+        items: [DesktopItem], style: Style, names: [Category: String], filenames: [URL: String] = [:],
+        folderNames: [URL: String] = [:], protectedRoots: [URL] = []
+    ) throws -> [Change] {
+        let proposed = items.compactMap { item -> (item: DesktopItem, name: String)? in
+            guard let name = style.destination(for: item, categoryNames: names, folderNames: folderNames) else { return nil }
+            return (item, name)
+        }
+        let destinationKeys = Set(proposed.map { pathKey($0.item.root.appendingPathComponent($0.name)) })
+        let protectedPaths = protectedRoots.map(pathKey)
         var changes: [Change] = []
         var directories: [String: URL] = [:]
         var reserved: Set<String> = []
-        for item in items {
-            let name = names[item.category] ?? style.folder(for: item)
+        for (item, name) in proposed {
             guard validFolderName(name) else { throw FlashError("Enter a valid folder name for \(item.category.rawValue).") }
-            let directoryKey = item.root.path + "/" + name.precomposedStringWithCanonicalMapping.lowercased()
+            let directoryKey = pathKey(item.root.appendingPathComponent(name))
             let directory = directories[directoryKey] ?? item.root.appendingPathComponent(name, isDirectory: true)
             if !exists(directory), directories[directoryKey] == nil { changes.append(.folder(directory)) }
             directories[directoryKey] = directory
             let filename = filenames[item.url] ?? item.url.lastPathComponent
             if filenames[item.url] != nil, !validFolderName(filename) {
-                throw FlashError("Enter a valid filename for \(item.url.lastPathComponent).")
+                throw FlashError("Enter a valid name for \(item.url.lastPathComponent).")
             }
-            let target = directory.appendingPathComponent(filename)
-            let key = target.path.precomposedStringWithCanonicalMapping.lowercased()
-            let blocked = exists(target) || !reserved.insert(key).inserted || (exists(directory) && !isRealDirectory(directory))
+            let target = directory.appendingPathComponent(filename, isDirectory: item.fingerprint.mode == S_IFDIR)
+            let key = pathKey(target)
+            let sourceKey = pathKey(item.url)
             var change = Change(kind: .move, source: item.url, target: target, before: item.fingerprint, packageSignature: item.packageSignature)
-            if isRealDirectory(directory) { change.parentBefore = try Fingerprint(directory) }
-            if blocked { change.issue = "Name conflict. Choose a different destination folder." }
+            if item.category == .folders && destinationKeys.contains(sourceKey) {
+                change.issue = "This folder is a destination in the plan. Choose a different destination to keep both moves."
+            } else if item.category == .folders && protectedPaths.contains(where: { $0 == sourceKey || $0.hasPrefix(sourceKey + "/") }) {
+                change.issue = "This folder contains a location you selected. Organize that location separately."
+            } else if exists(directory) && (!isRealDirectory(directory) || isPackage(directory)) {
+                change.issue = "The destination is occupied by a file, alias, or package."
+            } else if exists(target) || !reserved.insert(key).inserted {
+                change.issue = "Name conflict. Choose a different destination folder."
+            } else if item.category == .folders {
+                do {
+                    guard try item.fingerprint.matches(Fingerprint(item.url)) else {
+                        throw FlashError("The folder changed after scanning. Scan again.")
+                    }
+                    change.packageSignature = try packageSignature(item.url)
+                } catch { change.issue = error.localizedDescription }
+            }
+            if change.issue == nil && isRealDirectory(directory) { change.parentBefore = try Fingerprint(directory) }
             changes.append(change)
         }
         let usableDirectories = Set(changes.filter { $0.kind == .move && $0.issue == nil }.map { $0.target.deletingLastPathComponent().path })
         return changes.filter { $0.kind != .folder || usableDirectories.contains($0.target.path) }
+    }
+
+    private static func pathKey(_ url: URL) -> String {
+        url.path.precomposedStringWithCanonicalMapping.lowercased()
     }
 }
 

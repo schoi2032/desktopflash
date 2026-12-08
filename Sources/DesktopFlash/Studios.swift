@@ -17,7 +17,7 @@ private struct FolderLook: Identifiable, Hashable {
         .init(name: "Slate", color: .systemGray, mark: "star.fill")
     ]
 
-    func image(emoji: String = "") -> NSImage {
+    func image(symbol: String? = nil, emoji: String = "") -> NSImage {
         let size = NSSize(width: 256, height: 256)
         return NSImage(size: size, flipped: false) { _ in
             let tab = NSBezierPath(roundedRect: NSRect(x: 16, y: 79, width: 114, height: 126), xRadius: 18, yRadius: 18)
@@ -26,13 +26,14 @@ private struct FolderLook: Identifiable, Hashable {
             let body = NSBezierPath(roundedRect: NSRect(x: 16, y: 47, width: 224, height: 136), xRadius: 20, yRadius: 20)
             color.setFill()
             body.fill()
-            if emoji.isEmpty {
+            let selectedSymbol = symbol ?? mark
+            if emoji.isEmpty, !selectedSymbol.isEmpty {
                 let config = NSImage.SymbolConfiguration(pointSize: 51, weight: .semibold)
                     .applying(.init(paletteColors: [.white]))
-                NSImage(systemSymbolName: mark, accessibilityDescription: nil)?
+                NSImage(systemSymbolName: selectedSymbol, accessibilityDescription: nil)?
                     .withSymbolConfiguration(config)?
                     .draw(in: NSRect(x: 100, y: 88, width: 56, height: 56))
-            } else {
+            } else if !emoji.isEmpty {
                 let str = NSAttributedString(string: emoji, attributes: [.font: NSFont.systemFont(ofSize: 50)])
                 let bounds = str.size()
                 str.draw(at: NSPoint(x: (256 - bounds.width) / 2, y: 115 - bounds.height / 2))
@@ -41,7 +42,7 @@ private struct FolderLook: Identifiable, Hashable {
         }
     }
 
-    func data(emoji: String = "") -> Data? { iconPNG(image(emoji: emoji)) }
+    func data(symbol: String? = nil, emoji: String = "") -> Data? { iconPNG(image(symbol: symbol, emoji: emoji)) }
 }
 
 private func iconPNG(_ image: NSImage) -> Data? {
@@ -58,11 +59,30 @@ private func iconPNG(_ image: NSImage) -> Data? {
 }
 
 struct IconStudio: View {
+    private struct SymbolChoice: Identifiable {
+        let name: String
+        let icon: String
+        var id: String { icon }
+    }
+
+    private static let symbols: [SymbolChoice] = [
+        .init(name: "Plain", icon: ""), .init(name: "Sparkle", icon: "sparkle"),
+        .init(name: "Star", icon: "star.fill"), .init(name: "Heart", icon: "heart.fill"),
+        .init(name: "School", icon: "graduationcap.fill"), .init(name: "Books", icon: "books.vertical.fill"),
+        .init(name: "Work", icon: "briefcase.fill"), .init(name: "Code", icon: "chevron.left.forwardslash.chevron.right"),
+        .init(name: "Photos", icon: "camera.fill"), .init(name: "Video", icon: "film"),
+        .init(name: "Music", icon: "music.note"), .init(name: "Design", icon: "paintbrush.fill"),
+        .init(name: "Archive", icon: "archivebox.fill"), .init(name: "Travel", icon: "airplane"),
+        .init(name: "Home", icon: "house.fill"), .init(name: "Games", icon: "gamecontroller.fill"),
+        .init(name: "Documents", icon: "doc.text.fill"), .init(name: "Cloud", icon: "cloud.fill"),
+        .init(name: "Moon", icon: "moon.stars.fill"), .init(name: "Sun", icon: "sun.max.fill")
+    ]
     let choose: () -> [URL]
     let onPreview: ([Change]) -> Void
     @State private var folders: [URL] = []
     @State private var query = ""
     @State private var look = FolderLook.gallery[0]
+    @State private var symbol = "sparkle"
     @State private var emoji = ""
     @State private var imported: Data?
     @State private var error: String?
@@ -77,15 +97,43 @@ struct IconStudio: View {
             Text(folders.isEmpty ? "Select one or more folders" : folders.map(\.lastPathComponent).joined(separator: ", "))
                 .foregroundStyle(.secondary).lineLimit(1)
         }
-        TextField("Search icon themes", text: $query).textFieldStyle(.roundedBorder)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 12)], spacing: 12) {
-            ForEach(FolderLook.gallery.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { option in
+        HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 18) {
+                palette
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Preview").font(.headline)
+                Image(nsImage: imported.flatMap(NSImage.init(data:)) ?? look.image(symbol: symbol, emoji: String(emoji.prefix(2))))
+                    .resizable().scaledToFit().frame(width: 124, height: 124)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Folder icon preview")
+                TextField("Optional emoji", text: $emoji).textFieldStyle(.roundedBorder)
+                    .onChange(of: emoji) { _, _ in imported = nil }
+                Button("Import Image…") { importImage() }
+                if let error { Text(error).foregroundStyle(.orange).font(.caption) }
+                Button("Review Icon Changes") { preview(reset: false) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(folders.isEmpty)
+                Button("Review Reset") { preview(reset: true) }.disabled(folders.isEmpty)
+            }
+            .padding(16)
+            .frame(width: 194, alignment: .leading)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
+    @ViewBuilder
+    private var palette: some View {
+        Text("Folder color").font(.headline)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 12)], spacing: 12) {
+            ForEach(FolderLook.gallery) { option in
                 Button {
                     look = option
                     imported = nil
                 } label: {
                     VStack(spacing: 2) {
-                        Image(nsImage: option.image()).resizable().scaledToFit().frame(height: 72).accessibilityHidden(true)
+                        Image(nsImage: option.image(symbol: "")).resizable().scaledToFit().frame(height: 47).accessibilityHidden(true)
                         Text(option.name).font(.callout.weight(.medium))
                     }
                     .frame(maxWidth: .infinity)
@@ -96,26 +144,38 @@ struct IconStudio: View {
                 .accessibilityAddTraits(option == look && imported == nil ? .isSelected : [])
             }
         }
-        Divider()
-        HStack(spacing: 22) {
-            Image(nsImage: imported.flatMap(NSImage.init(data:)) ?? look.image(emoji: String(emoji.prefix(2))))
-                .resizable().scaledToFit().frame(width: 115, height: 115)
-                .accessibilityLabel("Folder icon preview")
-            VStack(alignment: .leading, spacing: 9) {
-                Text("Preview").font(.title3.weight(.semibold))
-                TextField("Optional emoji", text: $emoji).textFieldStyle(.roundedBorder).frame(maxWidth: 180)
-                    .onChange(of: emoji) { _, _ in imported = nil }
-                Button("Import Image…") { importImage() }
-                if let error { Text(error).foregroundStyle(.orange).font(.caption) }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Symbol").font(.headline)
+                Spacer()
+                TextField("Search symbols", text: $query).textFieldStyle(.roundedBorder).frame(width: 180)
             }
-            Spacer()
-        }
-        HStack {
-            Button("Review Reset") { preview(reset: true) }.disabled(folders.isEmpty)
-            Spacer()
-            Button("Review Icon Changes") { preview(reset: false) }
-                .buttonStyle(.borderedProminent)
-                .disabled(folders.isEmpty)
+            let choices = Self.symbols.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            if choices.isEmpty {
+                Text("No matching symbols").foregroundStyle(.secondary)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 66), spacing: 8)], spacing: 8) {
+                ForEach(choices) { choice in
+                    let selected = imported == nil && emoji.isEmpty && symbol == choice.icon
+                    Button {
+                        symbol = choice.icon
+                        emoji = ""
+                        imported = nil
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: choice.icon.isEmpty ? "folder" : choice.icon)
+                                .font(.system(size: 17))
+                                .accessibilityHidden(true)
+                            Text(choice.name).font(.caption).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(selected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
         }
     }
 
@@ -133,7 +193,7 @@ struct IconStudio: View {
     }
 
     private func preview(reset: Bool) {
-        let data = reset ? nil : (imported ?? look.data(emoji: String(emoji.prefix(2))))
+        let data = reset ? nil : (imported ?? look.data(symbol: symbol, emoji: String(emoji.prefix(2))))
         guard reset || data != nil else { error = "The selected icon could not be rendered."; return }
         var changes: [Change] = []
         for folder in folders {

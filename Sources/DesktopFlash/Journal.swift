@@ -144,11 +144,14 @@ final class Journal: ObservableObject {
     private func checked(_ url: URL) throws {
         let path = url.path
         guard url.isFileURL, path.hasPrefix("/"),
-              !path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }),
-              let root = roots.filter({ path == $0.path || path.hasPrefix($0.path.hasSuffix("/") ? $0.path : $0.path + "/") }).max(by: { $0.path.count < $1.path.count }),
-              canonicalDirectory(root)?.path == root.path else {
-            throw FlashError("Select the original location again to grant access.")
+              !path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }) else {
+            throw FlashError("The operation has an invalid file path.")
         }
+        let root = roots.filter {
+            let prefix = $0.path.hasSuffix("/") ? $0.path : $0.path + "/"
+            return (path == $0.path || path.hasPrefix(prefix)) && canonicalDirectory($0)?.path == $0.path
+        }.max { $0.path.count < $1.path.count }
+        guard let root else { throw FlashError("Select the original location again to grant access.") }
         var parent = path == root.path ? root : url.deletingLastPathComponent()
         while parent.path != root.path {
             guard isRealDirectory(parent) else { throw FlashError("A parent folder is missing or has been replaced.") }

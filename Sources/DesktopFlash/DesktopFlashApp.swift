@@ -38,7 +38,7 @@ struct DesktopFlashApp: App {
         Settings {
             Form {
                 LabeledContent("Application", value: "DesktopFlash")
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.1")
+                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0")
                 Toggle("Notify when changes finish", isOn: $notifications)
                     .disabled(Bundle.main.bundleIdentifier == nil)
                     .onChange(of: notifications) { _, enabled in
@@ -94,6 +94,11 @@ struct MainView: View {
     @State private var category: Category?
     @State private var query = ""
     @State private var scanning = false
+    @State private var preparingReview = false
+    @State private var includeFolders = false
+    @State private var folderDestinations: [URL: String] = [:]
+    @State private var choosingDestination: DesktopItem?
+    @State private var destinationName = ""
     @State private var scanned = false
     @State private var editingNames = false
     @State private var renaming: DesktopItem?
@@ -159,7 +164,7 @@ struct MainView: View {
                     Button { page = .organize; pickScan() } label: { Label("Scan Folders", systemImage: "viewfinder") }
                         .keyboardShortcut("o")
                         .help("Choose folders to scan")
-                        .disabled(scanning)
+                        .disabled(scanning || preparingReview)
                 }
             }
         }
@@ -234,7 +239,7 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: 13) {
                 Text("Folder overview").font(.title2.weight(.semibold))
                 if scanned {
-                    Text("\(items.count) loose items across \(roots.count) selected locations").foregroundStyle(.secondary)
+                    Text("\(items.count) items across \(roots.count) selected locations").foregroundStyle(.secondary)
                     FlowCategories(items: items, selected: $category) { page = .organize }
                 } else {
                     Label("Scan a folder to see what’s inside.", systemImage: "folder")
@@ -283,6 +288,14 @@ struct MainView: View {
         return matches
     }
 
+    private func destination(for item: DesktopItem) -> String? {
+        style.destination(for: item, categoryNames: overrides, folderNames: folderDestinations)
+    }
+
+    private var includedItems: [DesktopItem] {
+        items.filter { !excluded.contains($0.url) && destination(for: $0) != nil }
+    }
+
     private var organize: some View {
         Group {
             heading("Organize", "Scan a location, choose a style, and review each proposed move.")
@@ -295,6 +308,12 @@ struct MainView: View {
                 Spacer()
                 if scanning { ProgressView().controlSize(.small).accessibilityLabel("Scanning folders") }
             }
+            Toggle("Include existing folders", isOn: $includeFolders)
+                .help("Suggest a location for each recognizable folder and move it with its contents.")
+                .disabled(scanning || preparingReview)
+                .onChange(of: includeFolders) { _, _ in
+                    if !roots.isEmpty { scan(roots) }
+                }
             if !scanned && !scanning && !journal.roots.isEmpty {
                 Button("Scan Previously Selected Folders") { scan(journal.roots) }
             }
@@ -303,19 +322,20 @@ struct MainView: View {
             } else if items.isEmpty {
                 ContentUnavailableView(scanned ? "Everything is tucked away" : "Choose a folder to get started",
                                        systemImage: scanned ? "checkmark.circle" : "folder.badge.magnifyingglass",
-                                       description: Text(scanned ? "There are no loose files in the selected folders." : "Desktop, Downloads, or any folder you select in Finder."))
+                                       description: Text(scanned ? "There are no items to organize in the selected folders." : "Desktop, Downloads, or any folder you select in Finder."))
             } else {
                 HStack {
                     stylePicker
                     Button("Edit Destinations…") { editingNames = true }
                     Spacer()
-                    Button("Review \(items.count - excluded.count) Files") { previewOrganization() }
+                    if preparingReview { ProgressView().controlSize(.small).accessibilityLabel("Checking folder contents") }
+                    Button("Review \(includedItems.count) Moves") { previewOrganization() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(items.count == excluded.count)
+                        .disabled(includedItems.isEmpty || preparingReview)
                 }
                 FlowCategories(items: items, selected: $category) {}
                 HStack {
-                    TextField("Search filenames", text: $query).textFieldStyle(.roundedBorder)
+                    TextField("Search files and folders", text: $query).textFieldStyle(.roundedBorder)
                     Picker("Sort", selection: $newestFirst) {
                         Text("Name").tag(false)
                         Text("Last Modified").tag(true)
@@ -328,17 +348,23 @@ struct MainView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(filtered) { item in
                             HStack(spacing: 10) {
-                                Toggle(isOn: Binding(get: { !excluded.contains(item.url) }, set: {
+                                Toggle(isOn: Binding(get: { !excluded.contains(item.url) && destination(for: item) != nil }, set: {
                                     if $0 { excluded.remove(item.url) } else { excluded.insert(item.url) }
                                 })) {
                                     Label(item.url.lastPathComponent, systemImage: item.category.symbol).lineLimit(1)
                                 }
                                 .toggleStyle(.checkbox)
+                                .disabled(destination(for: item) == nil)
                                 Spacer()
                                 if let name = filenames[item.url] {
                                     Text(name).font(.caption).foregroundStyle(Color.accentColor).lineLimit(1)
                                 }
-                                Text(overrides[item.category] ?? style.folder(for: item)).foregroundStyle(.secondary).lineLimit(1)
+                                if item.category == .folders {
+                                    Button(destination(for: item) ?? "Choose Destination…") { editDestination(item) }
+                                        .help("Choose a destination group for this folder")
+                                } else {
+                                    Text(destination(for: item) ?? "").foregroundStyle(.secondary).lineLimit(1)
+                                }
                             }
                             .padding(.vertical, 9)
                             .contextMenu {
@@ -353,6 +379,31 @@ struct MainView: View {
                     }
                 }
             }
+        }
+        .disabled(preparingReview)
+        .sheet(item: $choosingDestination) { item in
+            VStack(alignment: .leading, spacing: 16) {
+                heading("Choose a destination", "DesktopFlash will move \(item.url.lastPathComponent) into this folder inside \(item.root.lastPathComponent).")
+                TextField("Destination folder name", text: $destinationName).textFieldStyle(.roundedBorder)
+                HStack {
+                    Button("Use Suggestion") {
+                        folderDestinations.removeValue(forKey: item.url)
+                        choosingDestination = nil
+                    }
+                    Spacer()
+                    Button("Cancel") { choosingDestination = nil }.keyboardShortcut(.cancelAction)
+                    Button("Save") {
+                        folderDestinations[item.url] = destinationName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        excluded.remove(item.url)
+                        choosingDestination = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!Organizer.validFolderName(destinationName.trimmingCharacters(in: .whitespacesAndNewlines)))
+                }
+            }
+            .padding(24)
+            .frame(width: 510)
         }
         .sheet(item: $renaming) { item in
             VStack(alignment: .leading, spacing: 16) {
@@ -381,7 +432,7 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: 18) {
                 heading("Destination folders", "Leave a category blank to use the selected style’s suggestions.")
                 Form {
-                    ForEach(Category.allCases) { category in
+                    ForEach(Category.allCases.filter { $0 != .folders }) { category in
                         TextField(category.rawValue, text: Binding(get: { overrides[category] ?? "" }, set: { value in
                             let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
                             overrides[category] = name.isEmpty ? nil : name
@@ -490,7 +541,7 @@ struct MainView: View {
                 if items.isEmpty { Text("No files need moving in the selected locations.").foregroundStyle(.secondary) }
                 else {
                     List(items.prefix(4)) { item in
-                        LabeledContent(item.url.lastPathComponent, value: style.folder(for: item))
+                        LabeledContent(item.url.lastPathComponent, value: destination(for: item) ?? "Keep here")
                     }
                     .frame(height: 115)
                 }
@@ -548,17 +599,19 @@ struct MainView: View {
     }
 
     private func scan(_ locations: [URL]) {
-        guard !scanning else { return }
+        guard !scanning && !preparingReview else { return }
         scanning = true
+        let include = includeFolders && onboardingComplete
         Task {
             defer { scanning = false }
             do {
-                let result = try await Task.detached(priority: .userInitiated) { try Organizer.scan(locations) }.value
+                let result = try await Task.detached(priority: .userInitiated) { try Organizer.scan(locations, includeFolders: include) }.value
                 withAnimation(.easeInOut(duration: 0.2)) {
                     roots = locations
                     items = result
                     excluded = []
                     filenames = [:]
+                    folderDestinations = [:]
                     category = nil
                     scanned = true
                 }
@@ -573,11 +626,31 @@ struct MainView: View {
         proposal = Proposal(title: title, changes: changes)
     }
 
+    private func editDestination(_ item: DesktopItem) {
+        destinationName = destination(for: item) ?? ""
+        choosingDestination = item
+    }
+
     private func previewOrganization() {
-        do {
-            stage("Organize \(roots.count == 1 ? roots[0].lastPathComponent : "selected folders")",
-                  try Organizer.destinations(items: items.filter { !excluded.contains($0.url) }, style: style, names: overrides, filenames: filenames))
-        } catch { message = error.localizedDescription }
+        guard !preparingReview && !scanning else { return }
+        let title = "Organize \(roots.count == 1 ? roots[0].lastPathComponent : "selected folders")"
+        let selection = includedItems
+        let selectedStyle = style
+        let names = overrides
+        let renames = filenames
+        let destinations = folderDestinations
+        let protected = roots
+        preparingReview = true
+        Task {
+            defer { preparingReview = false }
+            do {
+                let changes = try await Task.detached(priority: .userInitiated) {
+                    try Organizer.destinations(items: selection, style: selectedStyle, names: names, filenames: renames,
+                                               folderNames: destinations, protectedRoots: protected)
+                }.value
+                stage(title, changes)
+            } catch { message = error.localizedDescription }
+        }
     }
 
     private func apply(_ proposal: Proposal) {

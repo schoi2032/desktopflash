@@ -15,7 +15,9 @@ struct OrganizerTests {
             try suite.testCorruptRecoveryDataBlocksChanges()
             try suite.testChangedPackageBlocksUndo()
             try suite.testLegacyRecoveryRecordCanBeRestored()
-            print("Six DesktopFlash recovery tests passed.")
+            try suite.testFolderSuggestionsAndUndo()
+            try suite.testFolderPlanKeepsDestinationsAndSelectedLocationsInPlace()
+            print("Eight DesktopFlash organizer and recovery tests passed.")
         } catch {
             FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
             exit(EXIT_FAILURE)
@@ -164,6 +166,60 @@ struct OrganizerTests {
         let session = try require(reopened.sessions.first)
         _ = try reopened.undo(session.id)
         try check(try String(contentsOf: source, encoding: .utf8) == "legacy")
+    }
+
+    private mutating func testFolderSuggestionsAndUndo() throws {
+        let root = try fixture()
+        let journal = Journal(directory: try fixture(), requiresSecurityScope: false)
+        let roots = try journal.authorize([root])
+        let photos = root.appendingPathComponent("Trip Photos", isDirectory: true)
+        let homework = root.appendingPathComponent("Math Homework", isDirectory: true)
+        let personal = root.appendingPathComponent("Things", isDirectory: true)
+        for folder in [photos, homework, personal] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try Data("notes".utf8).write(to: folder.appendingPathComponent("notes.txt"))
+        }
+
+        _ = try journal.authorize([homework])
+        try check(try Organizer.scan(roots).isEmpty)
+        let items = try Organizer.scan(roots, includeFolders: true)
+        let originalDestinations = try Organizer.destinations(items: items, style: .student, names: [:])
+        try check(originalDestinations.filter { $0.kind == .move }.count == 2)
+        let changes = try Organizer.destinations(items: items, style: .student, names: [:], folderNames: [personal: "Personal"])
+        _ = try journal.apply("Sort folders", changes: changes)
+        let moves = try require(journal.sessions.first).changes.filter { $0.kind == .move }
+        try check(moves.allSatisfy { $0.state == .applied && ($0.source.map { !exists($0) } ?? false) })
+        let photoMove = try require(moves.first { $0.source == photos })
+        let homeworkMove = try require(moves.first { $0.source == homework })
+        let personalMove = try require(moves.first { $0.source == personal })
+        try check(photoMove.target.deletingLastPathComponent().lastPathComponent == "Photography")
+        try check(homeworkMove.target.deletingLastPathComponent().lastPathComponent == "Classes")
+        try check(personalMove.target.deletingLastPathComponent().lastPathComponent == "Personal")
+
+        let edited = photoMove.target.appendingPathComponent("notes.txt")
+        try Data("edited".utf8).write(to: edited)
+        _ = try journal.undo(try require(journal.sessions.first).id)
+        try check(exists(homework.appendingPathComponent("notes.txt")) && exists(personal.appendingPathComponent("notes.txt")))
+        try check(!exists(photos) && exists(edited))
+    }
+
+    private mutating func testFolderPlanKeepsDestinationsAndSelectedLocationsInPlace() throws {
+        let root = try fixture()
+        let media = root.appendingPathComponent("Media", isDirectory: true)
+        let sub = root.appendingPathComponent("School Notes", isDirectory: true)
+        let selected = sub.appendingPathComponent("Term", isDirectory: true)
+        try FileManager.default.createDirectory(at: media, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: selected, withIntermediateDirectories: true)
+        try Data("photo".utf8).write(to: root.appendingPathComponent("photo.png"))
+
+        let items = try Organizer.scan([root], includeFolders: true)
+        let changes = try Organizer.destinations(
+            items: items, style: .minimal, names: [:], folderNames: [media: "Storage"], protectedRoots: [root, selected]
+        )
+        try check(changes.first { $0.source == media }?.issue != nil)
+        try check(changes.first { $0.source == sub }?.issue != nil)
+        try check(changes.filter { $0.kind == .move && $0.issue == nil }.count == 1)
+        try check(!changes.contains { $0.kind == .folder && $0.target.lastPathComponent == "Storage" })
     }
 
 }

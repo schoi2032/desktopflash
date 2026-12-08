@@ -14,7 +14,8 @@ struct OrganizerTests {
             try suite.testWorkspaceSkipsChildrenWhenRootWasCreatedExternally()
             try suite.testCorruptRecoveryDataBlocksChanges()
             try suite.testChangedPackageBlocksUndo()
-            print("Five DesktopFlash recovery tests passed.")
+            try suite.testLegacyRecoveryRecordCanBeRestored()
+            print("Six DesktopFlash recovery tests passed.")
         } catch {
             FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
             exit(EXIT_FAILURE)
@@ -139,6 +140,30 @@ struct OrganizerTests {
         _ = try journal.undo(session.id)
         try check(!exists(package))
         try check(exists(app))
+    }
+
+    private mutating func testLegacyRecoveryRecordCanBeRestored() throws {
+        let root = try fixture()
+        let storage = try fixture()
+        let journal = Journal(directory: storage, requiresSecurityScope: false)
+        let source = root.appendingPathComponent("Legacy.txt")
+        try Data("legacy".utf8).write(to: source)
+        let roots = try journal.authorize([root])
+        let items = try Organizer.scan(roots)
+        let changes = try Organizer.destinations(items: items, style: .minimal, names: [:])
+        _ = try journal.apply("Legacy cleanup", changes: changes)
+
+        let manifest = storage.appendingPathComponent("Recovery.json")
+        let current = try Data(contentsOf: manifest)
+        let legacy = try require(String(data: current, encoding: .utf8))
+            .replacingOccurrences(of: #""mode":[0-9]+,?"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: ",}", with: "}")
+        try Data(legacy.utf8).write(to: manifest, options: .atomic)
+        let reopened = Journal(directory: storage, requiresSecurityScope: false)
+        try check(reopened.storageError == nil)
+        let session = try require(reopened.sessions.first)
+        _ = try reopened.undo(session.id)
+        try check(try String(contentsOf: source, encoding: .utf8) == "legacy")
     }
 
 }

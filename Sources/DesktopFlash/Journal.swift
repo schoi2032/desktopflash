@@ -82,7 +82,8 @@ final class Journal: ObservableObject {
             }
             if bookmarks != saved.bookmarks { try save() }
             try reconcileMoves()
-        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
+            [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) && !exists(file) {
             return
         } catch {
             storageError = "Recovery data is unavailable. DesktopFlash has paused changes to protect your history. \(error.localizedDescription)"
@@ -171,7 +172,7 @@ final class Journal: ObservableObject {
                        current.modified == before.modified, current.size == before.size, packageMatches(change, at: change.target) {
                         change.after = current
                         change.state = .applied
-                    } else if !exists(change.target), (try? Fingerprint(source)) == before {
+                    } else if !exists(change.target), (try? before.matches(Fingerprint(source))) == true {
                         change.state = .failed
                         change.issue = "The interrupted move did not take place."
                     }
@@ -179,7 +180,7 @@ final class Journal: ObservableObject {
                     if !exists(change.target), let current = try? Fingerprint(source), current.sameIdentity(as: after),
                        current.modified == after.modified, current.size == after.size, packageMatches(change, at: source) {
                         change.state = .reverted
-                    } else if !exists(source), (try? Fingerprint(change.target)) == after {
+                    } else if !exists(source), (try? after.matches(Fingerprint(change.target))) == true {
                         change.state = .applied
                     }
                 }
@@ -263,7 +264,7 @@ final class Journal: ObservableObject {
         case .move:
             guard let source = change.source, let before = change.before else { throw FlashError("Original file unavailable.") }
             try checked(source)
-            guard try Fingerprint(source) == before, packageMatches(change, at: source) else {
+            guard try before.matches(Fingerprint(source)), packageMatches(change, at: source) else {
                 throw FlashError("The file changed after scanning. Scan again.")
             }
             guard !exists(change.target) else { throw FlashError("The destination is already in use.") }
@@ -294,7 +295,7 @@ final class Journal: ObservableObject {
                 guard let after = change.after, current.sameIdentity(as: after) else { throw FlashError("The resulting item was replaced.") }
                 switch change.kind {
                 case .move:
-                    guard current == after, let source = change.source, packageMatches(change, at: change.target) else {
+                    guard after.matches(current), let source = change.source, packageMatches(change, at: change.target) else {
                         throw FlashError("The file changed since the move.")
                     }
                     try checked(source)
@@ -351,7 +352,7 @@ final class Journal: ObservableObject {
 
     private func packageMatches(_ change: Change, at url: URL) -> Bool {
         guard let signature = change.packageSignature else { return true }
-        return (try? Organizer.packageSignature(url)) == signature
+        return (try? Organizer.packageSignature(url, includeMode: change.before?.mode != nil)) == signature
     }
 
     private func exclusiveMove(_ source: URL, _ destination: URL) throws {

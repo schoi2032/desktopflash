@@ -107,8 +107,8 @@ struct Fingerprint: Codable, Equatable, Sendable {
     let device: Int32
     let inode: UInt64
     let size: Int64
-    let mode: mode_t
-    let created: Timestamp
+    let mode: mode_t?
+    let created: Timestamp?
     let modified: Timestamp
     let changed: Timestamp
 
@@ -122,20 +122,26 @@ struct Fingerprint: Codable, Equatable, Sendable {
         }
     }
 
-    init(_ url: URL) throws {
+    init(_ url: URL, includeMode: Bool = true) throws {
         var info = stat()
         guard lstat(url.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         device = info.st_dev
         inode = info.st_ino
         size = info.st_size
-        mode = info.st_mode & S_IFMT
+        mode = includeMode ? info.st_mode & S_IFMT : nil
         created = Timestamp(info.st_birthtimespec)
         modified = Timestamp(info.st_mtimespec)
         changed = Timestamp(info.st_ctimespec)
     }
 
     func sameIdentity(as other: Self) -> Bool {
-        device == other.device && inode == other.inode && created == other.created
+        device == other.device && inode == other.inode &&
+            (created == nil || other.created == nil || created == other.created)
+    }
+
+    func matches(_ current: Self) -> Bool {
+        sameIdentity(as: current) && size == current.size && modified == current.modified &&
+            changed == current.changed && (mode == nil || mode == current.mode)
     }
 }
 
@@ -166,7 +172,7 @@ enum Organizer {
         return items.sorted { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending }
     }
 
-    static func packageSignature(_ url: URL) throws -> Data {
+    static func packageSignature(_ url: URL, includeMode: Bool = true) throws -> Data {
         struct Entry: Encodable {
             let path: String
             let fingerprint: Fingerprint
@@ -184,7 +190,7 @@ enum Organizer {
         encoder.outputFormatting = .sortedKeys
         for child in urls {
             let relative = String(child.path.dropFirst(url.path.count))
-            hasher.update(data: try encoder.encode(Entry(path: relative, fingerprint: Fingerprint(child))))
+            hasher.update(data: try encoder.encode(Entry(path: relative, fingerprint: Fingerprint(child, includeMode: includeMode))))
         }
         return Data(hasher.finalize())
     }

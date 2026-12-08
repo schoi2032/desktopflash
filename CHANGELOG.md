@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.1
+
+- Restore compatibility with recovery records saved by earlier builds. Existing sessions and undo remain available after updating.
+
 ## 0.1.0
 
 - First release of DesktopFlash for macOS 14 and later.

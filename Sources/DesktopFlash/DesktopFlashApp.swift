@@ -38,7 +38,7 @@ struct DesktopFlashApp: App {
         Settings {
             Form {
                 LabeledContent("Application", value: "DesktopFlash")
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")
+                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.1")
                 Toggle("Notify when changes finish", isOn: $notifications)
                     .disabled(Bundle.main.bundleIdentifier == nil)
                     .onChange(of: notifications) { _, enabled in

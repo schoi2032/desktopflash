@@ -8,7 +8,7 @@ DesktopFlash is a native organizer for macOS 14 and later. Scan a folder, see wh
 
 Download `DesktopFlash-macOS.zip` from [GitHub Releases](https://github.com/schoi2032/desktopflash/releases), unzip it, and move DesktopFlash.app to Applications. The archive contains a universal build for Apple silicon and Intel Macs.
 
-The initial release uses ad-hoc signing. If macOS blocks the downloaded app, build and run it locally in Xcode using the instructions below. Developer ID signing and notarization require distribution credentials.
+GitHub releases use ad-hoc signing. If macOS blocks the downloaded app, build and run it locally in Xcode using the instructions below. Developer ID signing and notarization require distribution credentials.
 
 ## Build
 
@@ -27,6 +27,12 @@ open dist/DesktopFlash.app
 
 Run `Scripts/test.sh` for the temporary-folder recovery tests. `UNIVERSAL=1 Scripts/build-app.sh` builds both architectures and requires Xcode. Set `SIGNING_IDENTITY` to a Developer ID identity to sign with the hardened runtime for subsequent notarization.
 
+## Update DesktopFlash
+
+Starting with 0.3.0, choose **DesktopFlash → Check for Updates…** or open **Settings** and click **Check for Updates…**. DesktopFlash checks GitHub when you click the button. If a newer version is available, the updater verifies its signature and asks before installing and relaunching. DesktopFlash settings and recovery records live outside the app bundle.
+
+Install 0.3.0 once from GitHub if you currently use an earlier release. The Xcode debug build omits Sparkle. Use `Scripts/build-app.sh` to build and test the updater with the bundled framework.
+
 ## Use DesktopFlash
 
 - **Organize** scans the immediate contents of folders you select. Use the category filters and checkboxes to build a cleanup plan. Turn on **Include existing folders** to suggest groups based on folder names. Click a folder’s destination to choose your own group. Each folder moves with its contents as a unit. Hidden top-level items stay in place.
@@ -41,4 +47,4 @@ A folder that is offline, moved, or inaccessible may require you to reconnect a 
 
 ## Releases
 
-The version is recorded in `Resources/Info.plist`. Update that file and [the changelog](CHANGELOG.md) before tagging a release. GitHub Actions builds and tests pushes to `main`, attaches the packaged app to each successful workflow run, and publishes the archive to GitHub Releases when a `v*` tag is pushed.
+The version is recorded in `Resources/Info.plist`. Update that file and [the changelog](CHANGELOG.md) before tagging a release. GitHub Actions builds and tests pushes to `main`, attaches the packaged app to each successful workflow run, and publishes the signed archive and update feed to GitHub Releases when a stable `vX.Y.Z` tag is pushed. That job needs the repository’s `SPARKLE_SIGNING_KEY` Actions secret. The corresponding public key is embedded from `Resources/UpdatePublicKey.txt`. Keep the private key in Keychain and preserve a secure backup for future releases.

@@ -2,6 +2,9 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import UserNotifications
+#if canImport(Sparkle)
+import Sparkle
+#endif
 
 private let mint = Color(red: 0.21, green: 0.66, blue: 0.48)
 private let ink = Color(red: 0.08, green: 0.23, blue: 0.19)
@@ -23,9 +26,36 @@ enum SectionPage: String, CaseIterable, Identifiable {
     }
 }
 
+@MainActor
+private final class AppUpdates: ObservableObject {
+    @Published private(set) var canCheck = false
+
+    #if canImport(Sparkle)
+    private var controller: SPUStandardUpdaterController?
+    private var observation: NSKeyValueObservation?
+
+    init() {
+        guard Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") is String else { return }
+        let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        controller = updater
+        observation = updater.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] _, change in
+            let enabled = change.newValue ?? false
+            Task { @MainActor in self?.canCheck = enabled }
+        }
+    }
+    #endif
+
+    func check() {
+        #if canImport(Sparkle)
+        controller?.checkForUpdates(nil)
+        #endif
+    }
+}
+
 @main
 struct DesktopFlashApp: App {
     @StateObject private var journal = Journal()
+    @StateObject private var updates = AppUpdates()
     @AppStorage("completionNotifications") private var notifications = false
 
     var body: some Scene {
@@ -38,7 +68,8 @@ struct DesktopFlashApp: App {
         Settings {
             Form {
                 LabeledContent("Application", value: "DesktopFlash")
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0")
+                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0")
+                checkForUpdates
                 Toggle("Notify when changes finish", isOn: $notifications)
                     .disabled(Bundle.main.bundleIdentifier == nil)
                     .onChange(of: notifications) { _, enabled in
@@ -68,9 +99,15 @@ struct DesktopFlashApp: App {
                         .credits: NSAttributedString(string: "Give your Mac a fresh start.")
                     ])
                 }
+                checkForUpdates
             }
             CommandGroup(replacing: .newItem) {}
         }
+    }
+
+    private var checkForUpdates: some View {
+        Button("Check for Updates…") { updates.check() }
+            .disabled(!updates.canCheck)
     }
 }
 

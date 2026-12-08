@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.3.0
+
+- Check for updates from the DesktopFlash menu or Settings and install signed updates directly from GitHub.
+
 ## 0.2.0
 
 - Choose folder colors and symbols independently, with a live preview and searchable symbol gallery.

@@ -32,15 +32,21 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: DesktopFlash-macOS
+      - name: Sign archive and update feed
+        env:
+          SPARKLE_SIGNING_KEY: ${{ secrets.SPARKLE_SIGNING_KEY }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: Scripts/sign-appcast.sh DesktopFlash-macOS.zip "$RELEASE_TAG" appcast.xml
       - name: Publish tagged build
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" DesktopFlash-macOS.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: gh release create "$RELEASE_TAG" DesktopFlash-macOS.zip appcast.xml --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

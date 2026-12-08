@@ -25,7 +25,7 @@ Scripts/build-app.sh
 open dist/DesktopFlash.app
 ```
 
-Run `Scripts/test.sh` for the temporary-folder recovery tests. `UNIVERSAL=1 Scripts/build-app.sh` builds both architectures and requires Xcode. Set `SIGNING_IDENTITY` to a Developer ID identity to sign with the hardened runtime for subsequent notarization.
+Run `Scripts/test.sh` for the temporary-folder recovery tests. `UNIVERSAL=1 Scripts/build-app.sh` builds both architectures using the macOS SDK. Set `SIGNING_IDENTITY` to a Developer ID identity to sign with the hardened runtime for subsequent notarization.
 
 ## Update DesktopFlash
 
